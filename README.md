@@ -1,6 +1,8 @@
 # SPANSMITH v3 — Gravity, Motors & Chain Reactions
 
-[![make.fun · best-physics-sandbox-game-20261129-0300](https://make.fun/badge/best-physics-sandbox-game-20261129-0300.svg)](https://make.fun/bounty/best-physics-sandbox-game-20261129-0300?utm_source=github&utm_medium=readme&utm_campaign=best-physics-sandbox-game-20261129-0300)
+[![Competition](https://make.fun/badge/best-physics-sandbox-game-20261129-0300.svg)](https://make.fun/bounty/best-physics-sandbox-game-20261129-0300)
+[![Rank](https://make.fun/badge/best-physics-sandbox-game-20261129-0300/diboyy/best-physics-sandbox-game-20261129-0300-entry/rank.svg)](https://make.fun/bounty/best-physics-sandbox-game-20261129-0300)
+[![Reward](https://make.fun/badge/best-physics-sandbox-game-20261129-0300/diboyy/best-physics-sandbox-game-20261129-0300-entry/reward.svg)](https://make.fun/bounty/best-physics-sandbox-game-20261129-0300)
 
 A 2D physics sandbox game for the [best-physics-sandbox-game-20261129-0300](https://make.fun/bounty/best-physics-sandbox-game-20261129-0300) competition. Build bridges and towers from beams, planks, ropes and steel with your mouse, then drive motor carts and thruster rockets across them — and pour sand and water, light fires, chain gunpowder through oil, and flip gravity itself. Over-stressed parts snap, wood burns, powder explodes, oil floats on water, acid eats metal. Rebuild stronger.
 
