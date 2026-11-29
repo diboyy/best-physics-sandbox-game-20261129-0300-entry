@@ -1,5 +1,9 @@
-// audio.js — synthesized WebAudio sounds for SPANSMITH v2, no audio assets.
-// Every effect is an oscillator or filtered noise burst built on first use.
+// audio.js — synthesized WebAudio sounds for SPANSMITH v3, no audio
+// assets. Every effect is an oscillator or filtered noise burst built on
+// first use: thunks, snaps, crashes, booms, splashes, sizzles, pops,
+// gusts, a rising chain chime (one note per chain step) and a short
+// engine hum for motor vehicles.
+
 let ac = null;
 
 export function ensureAudio() {
@@ -58,6 +62,14 @@ export function playSplash() { noise(0.3, 0.12, 1200); tone(300, 0.2, 'sine', 0.
 export function playSizzle() { noise(0.2, 0.08, 4000); }
 export function playPop() { tone(660, 0.06, 'sine', 0.1, 220); }
 export function playGust() { noise(0.4, 0.1, 800); }
+// One chime note per chain step — the pitch climbs with the chain.
+export function playChain(step) {
+  const base = 440 * Math.pow(1.12, Math.min(step, 12));
+  tone(base, 0.12, 'triangle', 0.14);
+  setTimeout(() => tone(base * 1.5, 0.1, 'triangle', 0.1), 60);
+}
+// Short engine hum while a vehicle drives.
+export function playEngine() { tone(90, 0.12, 'sawtooth', 0.05, 40); }
 export function playWin() {
   tone(523, 0.14, 'triangle', 0.14);
   setTimeout(() => tone(659, 0.14, 'triangle', 0.14), 120);
