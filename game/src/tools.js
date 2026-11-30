@@ -1,36 +1,35 @@
-// tools.js — the toolbar of SPANSMITH v3.
-// Row 1 (y 8–56): the build/spawn/brush tools. Row 2 (y 64–92) is the
-// preset strip on the left and the gravity selector on the right —
-// one click drops a whole tower/bridge/catapult/rocket/domino run/sky
-// bridge, or switches Earth / Moon / Zero-g / Reverse gravity. Tools:
-// drag to build (beam, steel, plank, rope), click to drop (wheel, motor
-// wheel, ball, weight, wrecker, bomb, thruster rocket), drag to paint
-// materials (fire, water, sand, oil, powder, acid), gust drags a wind
-// shove, eraser drags.
+// tools.js — SPANSMITH v4 toolbar and placement, from scratch.
+// 20 tools in two rows: build tools drag beams/planks/ropes between two
+// points (snapping to nearby joints and golden anchors), spawn tools
+// drop parts on click, brush tools paint materials, Gust shoves the
+// world. Every tool has a key so the whole game is keyboard-playable.
 
-import { spawnBar, spawnPlank, spawnWheel, spawnBall, spawnWeight, spawnWrecker, spawnBomb, spawnMotor, eraseAt } from './parts.js';
-import { buildRocket } from './vehicles.js';
-import { paint, eraseSand, M } from './sand.js';
+import { makePoint, makeStrut, addPoint, addStrut } from './engine.js';
+import { paint, M } from './sand.js';
+import { spawnWheel, spawnBall, spawnWeight, spawnBomb, spawnFan, MATS } from './parts.js';
+import { buildRocket, buildHovercraft } from './vehicles.js';
 
 export const TOOLS = [
-  { id: 'beam',   label: 'Beam',   key: '1', hint: 'Drag: wood beam',          color: '#b08954', mode: 'drag' },
-  { id: 'steel',  label: 'Steel',  key: '2', hint: 'Drag: steel bar, stiff',  color: '#7e93a8', mode: 'drag' },
-  { id: 'plank',  label: 'Plank',  key: '3', hint: 'Drag: wide plank',        color: '#c9a35f', mode: 'drag' },
-  { id: 'rope',   label: 'Rope',   key: '4', hint: 'Drag: rope, pulls only',  color: '#d8c49a', mode: 'drag' },
-  { id: 'wheel',  label: 'Wheel',  key: '5', hint: 'Click: drop a wheel',     color: '#2e3440', mode: 'click' },
-  { id: 'motor',  label: 'Motor',  key: '6', hint: 'Click: motor wheel — drives with W/S', color: '#2e8a7a', mode: 'click' },
-  { id: 'rocket', label: 'Rocket', key: '7', hint: 'Click: thruster rocket — hold W to fly', color: '#ff7a2d', mode: 'click' },
-  { id: 'ball',   label: 'Ball',   key: '8', hint: 'Click: drop a ball',      color: '#e05252', mode: 'click' },
-  { id: 'weight', label: 'Weight', key: '9', hint: 'Click: heavy weight',     color: '#3d4a5c', mode: 'click' },
-  { id: 'wreck',  label: 'Wrecker', key: '0', hint: 'Click: wrecking ball',   color: '#232a35', mode: 'click' },
-  { id: 'bomb',   label: 'Bomb',   key: 'b', hint: 'Click: bomb, boom on hit', color: '#1c1c22', mode: 'click' },
-  { id: 'fire',   label: 'Fire',   key: 'f', hint: 'Drag: light fires',       color: '#ff7a2d', mode: 'brush', mat: M.FIRE },
-  { id: 'water',  label: 'Water',  key: 'w', hint: 'Drag: pour water',        color: '#3d8fd1', mode: 'brush', mat: M.WATER },
-  { id: 'sand',   label: 'Sand',   key: 's', hint: 'Drag: pour sand',         color: '#d9b06a', mode: 'brush', mat: M.SAND },
-  { id: 'oil',    label: 'Oil',    key: 'o', hint: 'Drag: pour flammable oil', color: '#5a4632', mode: 'brush', mat: M.OIL },
-  { id: 'powder', label: 'Powder', key: 'p', hint: 'Drag: gunpowder — lights, then BOOM', color: '#3a3a3a', mode: 'brush', mat: M.POWDER },
-  { id: 'gust',   label: 'Gust',   key: 'v', hint: 'Drag: shove of wind',     color: '#a8d8ea', mode: 'gust' },
-  { id: 'erase',  label: 'Erase',  key: 'e', hint: 'Drag: erase parts',       color: '#e8e8e8', mode: 'drag' },
+  { id: 'beam', label: 'BEAM', key: '1', mode: 'drag', mat: 'wood', hint: 'Drag to build a wood beam' },
+  { id: 'steel', label: 'STEEL', key: '2', mode: 'drag', mat: 'steel', hint: 'Drag to build a steel beam' },
+  { id: 'plank', label: 'PLANK', key: '3', mode: 'drag', mat: 'plank', hint: 'Drag to build a wide plank' },
+  { id: 'rope', label: 'ROPE', key: '4', mode: 'drag', mat: 'rope', hint: 'Drag to string a rope' },
+  { id: 'wheel', label: 'WHEEL', key: '5', mode: 'click', hint: 'Click to drop a wheel' },
+  { id: 'motor', label: 'MOTOR', key: '6', mode: 'click', hint: 'Click to drop a motor wheel' },
+  { id: 'rocket', label: 'ROCKET', key: '7', mode: 'click', hint: 'Click to drop a thruster rocket' },
+  { id: 'hover', label: 'HOVER', key: '8', mode: 'click', hint: 'Click to drop a hovercraft' },
+  { id: 'ball', label: 'BALL', key: '9', mode: 'click', hint: 'Click to drop a ball' },
+  { id: 'weight', label: 'WEIGHT', key: '0', mode: 'click', hint: 'Click to drop a heavy weight' },
+  { id: 'wrecker', label: 'WRECKER', key: 'b', mode: 'click', hint: 'Click to drop a wrecking ball' },
+  { id: 'bomb', label: 'BOMB', key: 'v', mode: 'click', hint: 'Click to drop a bomb' },
+  { id: 'fan', label: 'FAN', key: 'f', mode: 'click', hint: 'Click to place a wind fan' },
+  { id: 'fire', label: 'FIRE', key: 'g', mode: 'brush', mat: M.FIRE, hint: 'Drag to paint fire' },
+  { id: 'water', label: 'WATER', key: 'w', mode: 'brush', mat: M.WATER, hint: 'Drag to pour water' },
+  { id: 'sand', label: 'SAND', key: 's', mode: 'brush', mat: M.SAND, hint: 'Drag to pour sand' },
+  { id: 'oil', label: 'OIL', key: 'o', mode: 'brush', mat: M.OIL, hint: 'Drag to pour oil' },
+  { id: 'powder', label: 'POWDER', key: 'p', mode: 'brush', mat: M.POWDER, hint: 'Drag to lay gunpowder' },
+  { id: 'gust', label: 'GUST', key: 'e', mode: 'gust', hint: 'Drag to shove the world' },
+  { id: 'eraser', label: 'ERASE', key: 'x', mode: 'brush', mat: M.EMPTY, hint: 'Drag to erase' },
 ];
 
 export function buildToolbar() {
@@ -38,60 +37,72 @@ export function buildToolbar() {
 }
 
 export function selectTool(toolbar, id) {
-  if (TOOLS.some((t) => t.id === id)) toolbar.selected = id;
-  return toolbar.selected;
-}
-
-export function toolForKey(toolbar, key) {
-  const t = TOOLS.find((t) => t.key === key);
-  if (t) toolbar.selected = t.id;
-  return toolbar.selected;
+  if (toolbar.tools.some((t) => t.id === id)) toolbar.selected = id;
 }
 
 export function selectedTool(toolbar) {
-  return TOOLS.find((t) => t.id === toolbar.selected) ?? TOOLS[0];
+  return toolbar.tools.find((t) => t.id === toolbar.selected) || toolbar.tools[0];
 }
 
-// Drag tools place on mouse-up; brush tools paint continuously.
-export function placeDrag(sim, grid, toolbar, x1, y1, x2, y2) {
-  const tool = toolbar.selected;
-  if (tool === 'beam') return spawnBar(sim, x1, y1, x2, y2, 'wood');
-  if (tool === 'steel') return spawnBar(sim, x1, y1, x2, y2, 'steel');
-  if (tool === 'plank') return spawnPlank(sim, x1, y1, x2, y2);
-  if (tool === 'rope') return spawnBar(sim, x1, y1, x2, y2, 'rope');
-  if (tool === 'erase') {
-    eraseAt(sim, x2, y2, 34);
-    eraseSand(grid, x2, y2, 30);
-    return true;
-  }
-  return null;
-}
-
-export function clickTool(sim, grid, toolbar, x, y) {
-  const tool = toolbar.selected;
-  if (tool === 'wheel') return spawnWheel(sim, x, y);
-  if (tool === 'motor') return spawnMotor(sim, x, y);
-  if (tool === 'rocket') return buildRocket(sim, x, y);
-  if (tool === 'ball') return spawnBall(sim, x, y);
-  if (tool === 'weight') return spawnWeight(sim, x, y);
-  if (tool === 'wreck') return spawnWrecker(sim, x, y);
-  if (tool === 'bomb') return spawnBomb(sim, x, y);
-  if (tool === 'fire') { paint(grid, x, y, M.FIRE, 16); return true; }
-  if (tool === 'water') { paint(grid, x, y, M.WATER, 18); return true; }
-  if (tool === 'sand') { paint(grid, x, y, M.SAND, 16); return true; }
-  if (tool === 'oil') { paint(grid, x, y, M.OIL, 16); return true; }
-  if (tool === 'powder') { paint(grid, x, y, M.POWDER, 16); return true; }
-  return null;
-}
-
-// While a brush drag is held, keep painting along the cursor.
-export function brushAt(sim, grid, toolbar, x, y) {
-  const t = selectedTool(toolbar);
-  if (t.mode !== 'brush') return;
-  paint(grid, x, y, t.mat, t.id === 'fire' ? 16 : 18);
-  if (t.id === 'fire') paint(grid, x, y, M.EMBER, 8);
+export function toolForKey(toolbar, key) {
+  const t = toolbar.tools.find((x) => x.key === key);
+  if (t) toolbar.selected = t.id;
+  return t;
 }
 
 export function isDragTool(toolbar) {
   return selectedTool(toolbar).mode === 'drag';
+}
+
+// Snap a build endpoint to a nearby joint or anchor (within 26 px).
+function snapTo(w, x, y) {
+  let best = null, bestD = 26;
+  for (const p of w.points) {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+
+export function placeDrag(w, grid, toolbar, x1, y1, x2, y2) {
+  const t = selectedTool(toolbar);
+  if (t.mode !== 'drag') return null;
+  const m = MATS[t.mat];
+  const a = snapTo(w, x1, y1) || addPoint(w, makePoint(x1, y1, { kind: 'joint', r: 6 }));
+  const b = snapTo(w, x2, y2) || addPoint(w, makePoint(x2, y2, { kind: 'joint', r: 6 }));
+  if (a === b) return null;
+  addStrut(w, makeStrut(a, b, {
+    kind: t.mat === 'rope' ? 'rope' : 'beam', mat: t.mat,
+    limit: m.limit, color: m.color, width: m.width,
+  }));
+  return { a, b };
+}
+
+export function clickTool(w, grid, toolbar, x, y) {
+  const t = selectedTool(toolbar);
+  if (t.mode !== 'click') return null;
+  switch (t.id) {
+    case 'wheel': return spawnWheel(w, x, y, false);
+    case 'motor': return spawnWheel(w, x, y, true);
+    case 'rocket': return buildRocket(w, x, y);
+    case 'hover': return buildHovercraft(w, x, y);
+    case 'ball': return spawnBall(w, x, y);
+    case 'weight': return spawnWeight(w, x, y);
+    case 'wrecker': {
+      const anchor = addPoint(w, makePoint(x, y - 120, { pinned: true, kind: 'anchor', r: 7, color: '#e8a33d' }));
+      const ball = spawnBall(w, x, y);
+      ball.r = 18; ball.mass = 3;
+      addStrut(w, makeStrut(anchor, ball, { kind: 'rope', mat: 'rope', limit: 0.45, color: '#d8c08a', width: 3 }));
+      return ball;
+    }
+    case 'bomb': return spawnBomb(w, x, y);
+    case 'fan': return spawnFan(w, x, y);
+    default: return null;
+  }
+}
+
+export function brushAt(w, grid, toolbar, x, y) {
+  const t = selectedTool(toolbar);
+  if (t.mode !== 'brush') return;
+  paint(grid, x, y, t.mat, t.id === 'eraser' ? 26 : 18, 85);
 }
