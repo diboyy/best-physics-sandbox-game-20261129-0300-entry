@@ -1,171 +1,134 @@
-// presets.js — one-click preset builds for SPANSMITH v3.
-// A preset drops a whole finished structure at once, so a scene is
-// instantly full and dramatic: a tower, a bridge truss, a catapult, a
-// rocket, a domino run, or a high sky bridge. Presets are how the staged
-// screenshots get dense, and how a player starts a scene that already
-// looks built instead of dumped. Every preset is built from the same
-// spawners the player uses, so anything a preset makes the player could
-// have built by hand.
+// presets.js — SPANSMITH v4 one-click structures, from scratch.
+// A preset drops a whole finished build at once so every scene starts
+// looking built: towers, bridges, catapults, rockets, domino runs, a
+// sky bridge across the top of the frame, and (NEW in v4) a sky dock
+// for the hovercraft and a crane that hangs a wrecking ball.
 
-import { makeDot, makeLink, addDot, addLink } from './engine.js';
-import { MATS, spawnBar, spawnPlank } from './parts.js';
-import { buildRocket, buildMotorCart, buildRover } from './vehicles.js';
+import { makePoint, makeStrut, addPoint, addStrut } from './engine.js';
 import { paint, M } from './sand.js';
+import { spawnFrame, spawnBall } from './parts.js';
+import { buildRocket, buildHovercraft, buildMotorCart } from './vehicles.js';
 
 export const PRESETS = [
-  { id: 'tower',    label: 'Tower',    key: 'F1', hint: 'X-braced tower' },
-  { id: 'bridge',   label: 'Bridge',   key: 'F2', hint: 'Truss bridge' },
-  { id: 'catapult', label: 'Catapult', key: 'F3', hint: 'Lever + counterweight' },
-  { id: 'rocket',   label: 'Rocket',   key: 'F4', hint: 'Thruster rocket' },
-  { id: 'domino',   label: 'Domino',   key: 'F5', hint: 'Toppling domino run' },
-  { id: 'skybridge', label: 'Sky Bridge', key: 'F6', hint: 'High rope bridge' },
+  { id: 'tower', label: 'TOWER' },
+  { id: 'bridge', label: 'BRIDGE' },
+  { id: 'catapult', label: 'CATAPULT' },
+  { id: 'rocket', label: 'ROCKET' },
+  { id: 'domino', label: 'DOMINO' },
+  { id: 'skybridge', label: 'SKY BRIDGE' },
+  { id: 'skydock', label: 'SKY DOCK' },
+  { id: 'crane', label: 'CRANE' },
 ];
 
-function wood(sim, p, q) {
-  return addLink(sim, makeLink(p, q, { kind: 'beam', mat: 'wood', limit: 0.22, color: MATS.wood.color, width: 7 }));
-}
-function steel(sim, p, q) {
-  return addLink(sim, makeLink(p, q, { kind: 'beam', mat: 'steel', limit: 0.12, color: MATS.steel.color, width: 5 }));
-}
-
-// A tower of X-braced boxes, levels sharing corner joints so the boxes
-// cannot concertina flat. `levels` tall, centred on cx, base on the ground.
-export function presetTower(sim, cx, levels = 3, half = 80) {
-  const groundY = sim.ground(cx);
-  let bl = addDot(sim, makeDot(cx - half, groundY, { r: 6, kind: 'joint' }));
-  let br = addDot(sim, makeDot(cx + half, groundY, { r: 6, kind: 'joint' }));
-  for (let level = 0; level < levels; level++) {
-    const yTop = groundY - (level + 1) * 80;
-    const inset = (level + 1) * 12;
-    const tl = addDot(sim, makeDot(cx - half + inset, yTop, { r: 6, kind: 'joint' }));
-    const tr = addDot(sim, makeDot(cx + half - inset, yTop, { r: 6, kind: 'joint' }));
-    wood(sim, bl, br); wood(sim, tl, tr); wood(sim, bl, tl); wood(sim, br, tr);
-    steel(sim, bl, tr); steel(sim, br, tl); // the X that stops racking
-    bl = tl; br = tr;
+export function presetTower(w, cx, levels = 3, baseY = 640) {
+  for (let i = 0; i < levels; i++) {
+    spawnFrame(w, cx - 30, baseY - i * 60, 60, i === 0 ? 'steel' : 'wood');
   }
-  return { top: bl };
 }
 
-// A truss bridge between two x positions at deck height: deck joints,
-// an under-deck chord and both diagonals of every bay.
-export function presetBridge(sim, x1, x2, deckY = 620) {
-  const span = x2 - x1;
-  const bays = 6;
-  const deck = [];
-  for (let i = 0; i <= bays; i++) {
-    const x = x1 + (span * i) / bays;
-    const onEdge = i === 0 || i === bays;
-    deck.push(addDot(sim, makeDot(x, deckY, {
-      r: 6, kind: 'joint', pinned: onEdge,
-      color: onEdge ? '#e8a33d' : '#8a6b46',
-    })));
+export function presetBridge(w, x1, x2, y) {
+  const n = 6;
+  const step = (x2 - x1) / n;
+  let prev = addPoint(w, makePoint(x1, y, { pinned: true, kind: 'anchor', r: 7, color: '#e8a33d' }));
+  for (let i = 1; i < n; i++) {
+    const p = addPoint(w, makePoint(x1 + step * i, y, { kind: 'joint', r: 6 }));
+    addStrut(w, makeStrut(prev, p, { kind: 'beam', mat: 'wood', limit: 0.22, color: '#b08954', width: 7 }));
+    prev = p;
   }
-  for (let i = 0; i < bays; i++) wood(sim, deck[i], deck[i + 1]);
-  const chord = [];
-  for (let i = 0; i < 3; i++) {
-    chord.push(addDot(sim, makeDot(x1 + span * (0.25 + i * 0.25), deckY + 64, { r: 6, kind: 'joint' })));
+  const end = addPoint(w, makePoint(x2, y, { pinned: true, kind: 'anchor', r: 7, color: '#e8a33d' }));
+  addStrut(w, makeStrut(prev, end, { kind: 'beam', mat: 'wood', limit: 0.22, color: '#b08954', width: 7 }));
+  // Triangulate: a rope truss above the deck so it actually holds a cart.
+  // The truss peak is pinned to the sky — an unpinned peak gets dragged
+  // down by the deck and the whole bridge sags into a hammock.
+  const top = addPoint(w, makePoint((x1 + x2) / 2, y - 70, { pinned: true, kind: 'anchor', r: 6, color: '#e8a33d' }));
+  const deck = w.points.filter((p) => !p.pinned && p.kind === 'joint' && Math.abs(p.y - y) < 2 && p.x > x1 && p.x < x2);
+  for (const p of deck) {
+    addStrut(w, makeStrut(top, p, { kind: 'rope', mat: 'rope', limit: 0.45, color: '#d8c08a', width: 3 }));
   }
-  wood(sim, chord[0], chord[1]); wood(sim, chord[1], chord[2]);
-  const pairs = [[1, 0], [3, 1], [5, 2], [1, 1], [3, 0], [3, 2], [5, 1]];
-  for (const [di, ci] of pairs) wood(sim, deck[di], chord[ci]);
-  wood(sim, deck[0], chord[0]); wood(sim, deck[6], chord[2]);
-  return { deck };
 }
 
-// A catapult: a fulcrum post, a long lever arm pivoted on it, a heavy
-// counterweight on the short end and a ball in the cup. Pull the arm
-// back (or drop a weight on it) and the ball flies.
-export function presetCatapult(sim, cx, groundY = 640) {
-  const base1 = addDot(sim, makeDot(cx - 30, groundY, { r: 6, kind: 'joint' }));
-  const base2 = addDot(sim, makeDot(cx + 30, groundY, { r: 6, kind: 'joint' }));
-  const post = addDot(sim, makeDot(cx, groundY - 70, { r: 6, kind: 'joint' }));
-  wood(sim, base1, post); wood(sim, base2, post); wood(sim, base1, base2);
-  // The pivot is a PINNED joint: the arm is one rigid bar (armA–armB)
-  // that can only rotate around it, like a real catapult.
-  const pivot = addDot(sim, makeDot(cx, groundY - 70, { r: 6, kind: 'joint', pinned: true, color: '#e8a33d' }));
-  const armA = addDot(sim, makeDot(cx - 90, groundY - 50, { r: 7, mass: 2, kind: 'joint', color: '#c9a35f' }));
-  const armB = addDot(sim, makeDot(cx + 110, groundY - 96, { r: 7, mass: 1, kind: 'joint', color: '#c9a35f' }));
-  addLink(sim, makeLink(armA, armB, { kind: 'beam', mat: 'wood', limit: 0.4, color: MATS.wood.color, width: 8 }));
-  addLink(sim, makeLink(armA, pivot, { kind: 'beam', mat: 'wood', limit: 0.4, color: MATS.wood.color, width: 8 }));
-  addLink(sim, makeLink(armB, pivot, { kind: 'beam', mat: 'wood', limit: 0.4, color: MATS.wood.color, width: 8 }));
-  // Counterweight hanging off the short end.
-  const cw = addDot(sim, makeDot(cx - 90, groundY - 20, { r: 15, mass: 5, kind: 'weight', color: '#3d4a5c' }));
-  addLink(sim, makeLink(armA, cw, { kind: 'rope', mat: 'rope', limit: 0.5, color: MATS.rope.color, width: 3 }));
-  // The ball in the cup.
-  const ball = addDot(sim, makeDot(cx + 104, groundY - 112, { r: 11, mass: 0.8, kind: 'ball', color: '#e05252' }));
-  return { armA, armB, ball, counterweight: cw };
+export function presetDomino(w, grid, x0 = 140, groundY = 640) {
+  let x = x0;
+  for (let i = 0; i < 8; i++) {
+    const a = addPoint(w, makePoint(x, groundY, { kind: 'joint', r: 5 }));
+    const b = addPoint(w, makePoint(x, groundY - 44, { kind: 'joint', r: 5 }));
+    addStrut(w, makeStrut(a, b, { kind: 'beam', mat: 'plank', limit: 0.3, color: '#c89a5e', width: 9 }));
+    x += 46;
+  }
+  // Powder trail after the dominoes, then an oil pool and two kegs,
+  // all painted just above the ground line so they are visible.
+  for (let x2 = 560; x2 < 700; x2 += 4) paint(grid, x2, groundY - 4, M.POWDER, 3, 90);
+  for (let x2 = 740; x2 < 840; x2 += 4) paint(grid, x2, groundY - 4, M.OIL, 4, 90);
+  const k1 = spawnBall(w, 900, 620); k1.r = 14; k1.color = '#6b4a8a';
+  const k2 = spawnBall(w, 950, 620); k2.r = 14; k2.color = '#6b4a8a';
+  return { kegs: [k1, k2] };
 }
 
-// A domino run: a row of thin planks standing on the ground, each one
-// leaning on the next. Tip the first and the whole run falls.
-export function presetDomino(sim, x0, count = 12, gap = 34, groundY = 640) {
-  const tops = [];
-  for (let i = 0; i < count; i++) {
-    const x = x0 + i * gap;
-    const b = addDot(sim, makeDot(x, groundY, { r: 5, kind: 'joint' }));
-    const t = addDot(sim, makeDot(x + 3, groundY - 46, { r: 5, kind: 'joint' }));
-    addLink(sim, makeLink(b, t, { kind: 'beam', mat: 'wood', limit: 0.5, color: MATS.plank.color, width: 10 }));
-    tops.push(t);
+export function presetSkyBridge(w) {
+  // Pinned at both ends AND the middle, so the span stays up in the sky
+  // instead of collapsing into a diagonal rope.
+  const xs = [120, 240, 355, 470, 585, 700, 815, 930, 1045, 1160];
+  let prev = null;
+  for (let i = 0; i < xs.length; i++) {
+    const pinned = i === 0 || i === 4 || i === xs.length - 1;
+    const p = addPoint(w, makePoint(xs[i], 220, pinned
+      ? { pinned: true, kind: 'anchor', r: 7, color: '#e8a33d' }
+      : { kind: 'joint', r: 6 }));
+    if (prev) addStrut(w, makeStrut(prev, p, { kind: 'beam', mat: 'steel', limit: 0.08, color: '#9aa4ad', width: 6 }));
+    prev = p;
   }
-  return { tops };
 }
 
-// A high rope bridge: two sagging ropes strung between two tall posts,
-// with plank treads hung from them. It fills the upper half of the frame
-// and sways when anything crosses it.
-export function presetSkyBridge(sim, x1, x2, y = 210) {
-  const postTop = (x) => addDot(sim, makeDot(x, y, { r: 6, kind: 'joint', pinned: true, color: '#e8a33d' }));
-  const left = postTop(x1);
-  const right = postTop(x2);
-  const n = 9;
-  const ropeDots = [];
-  for (let i = 0; i <= n; i++) {
-    const x = x1 + ((x2 - x1) * i) / n;
-    // Gentle sag only, and every third dot is pinned to a support post:
-    // a rope chain whose rest length equals its span can only hold its
-    // height with infinite tension, so an unpinned rope bridge sags
-    // until its ropes are stretched near snapping — the first version
-    // draped all the way to the ground. Pinned supports keep it high
-    // while the spans between them still sway.
-    const sag = 12 * Math.sin((Math.PI * i) / n);
-    const d = addDot(sim, makeDot(x, y + sag, {
-      r: 5, kind: 'joint',
-      pinned: i % 3 === 0,
-      color: i % 3 === 0 ? '#e8a33d' : '#8a6b46',
-    }));
-    ropeDots.push(d);
+export function presetCatapult(w, x = 300) {
+  const base1 = addPoint(w, makePoint(x, 640, { kind: 'joint', r: 6 }));
+  const base2 = addPoint(w, makePoint(x + 90, 640, { kind: 'joint', r: 6 }));
+  const arm = addPoint(w, makePoint(x + 45, 520, { kind: 'joint', r: 6 }));
+  const tip = addPoint(w, makePoint(x + 130, 480, { kind: 'joint', r: 6 }));
+  for (const [a, b] of [[base1, base2], [base1, arm], [base2, arm], [arm, tip]]) {
+    addStrut(w, makeStrut(a, b, { kind: 'beam', mat: 'wood', limit: 0.22, color: '#b08954', width: 7 }));
   }
-  for (let i = 0; i < n; i++) {
-    addLink(sim, makeLink(ropeDots[i], ropeDots[i + 1], { kind: 'rope', mat: 'rope', limit: 0.5, color: MATS.rope.color, width: 3 }));
-  }
-  // Plank treads hanging below every second rope dot.
-  for (let i = 1; i < n; i += 2) {
-    const d = ropeDots[i];
-    const tread = addDot(sim, makeDot(d.x, d.y + 26, { r: 5, kind: 'joint' }));
-    addLink(sim, makeLink(d, tread, { kind: 'rope', mat: 'rope', limit: 0.5, color: MATS.rope.color, width: 3 }));
-  }
-  return { left, right, ropeDots };
+  const ball = spawnBall(w, x + 130, 460);
+  return { ball };
 }
 
-// Build one preset at a sensible spot for the current scene. Returns a
-// short description for the HUD, or null for an unknown preset id.
-export function buildPreset(sim, grid, id, sceneId) {
-  const gy = (x) => sim.ground(x);
+export function presetSkyDock(w) {
+  // Two floating dock pads held by ropes from the top of the frame,
+  // with a hovercraft waiting on the ground below. Wind rocks them.
+  const pads = [];
+  for (const cx of [420, 860]) {
+    const a = addPoint(w, makePoint(cx - 60, 300, { kind: 'joint', r: 6 }));
+    const b = addPoint(w, makePoint(cx + 60, 300, { kind: 'joint', r: 6 }));
+    const anchor = addPoint(w, makePoint(cx, 100, { pinned: true, kind: 'anchor', r: 7, color: '#e8a33d' }));
+    addStrut(w, makeStrut(a, b, { kind: 'beam', mat: 'steel', limit: 0.08, color: '#9aa4ad', width: 8 }));
+    addStrut(w, makeStrut(anchor, a, { kind: 'rope', mat: 'rope', limit: 0.45, color: '#d8c08a', width: 3 }));
+    addStrut(w, makeStrut(anchor, b, { kind: 'rope', mat: 'rope', limit: 0.45, color: '#d8c08a', width: 3 }));
+    pads.push({ a, b, cx });
+  }
+  return { pads };
+}
+
+export function presetCrane(w, x = 640) {
+  const base = addPoint(w, makePoint(x, 640, { pinned: true, kind: 'anchor', r: 8, color: '#e8a33d' }));
+  const top = addPoint(w, makePoint(x, 380, { kind: 'joint', r: 6 }));
+  const jib = addPoint(w, makePoint(x + 170, 400, { kind: 'joint', r: 6 }));
+  addStrut(w, makeStrut(base, top, { kind: 'beam', mat: 'steel', limit: 0.08, color: '#9aa4ad', width: 8 }));
+  addStrut(w, makeStrut(top, jib, { kind: 'beam', mat: 'steel', limit: 0.08, color: '#9aa4ad', width: 6 }));
+  const ball = spawnBall(w, x + 170, 520);
+  ball.r = 18; ball.mass = 3;
+  addStrut(w, makeStrut(jib, ball, { kind: 'rope', mat: 'rope', limit: 0.45, color: '#d8c08a', width: 3 }));
+  return { ball };
+}
+
+export function buildPreset(w, grid, id, sceneId) {
   switch (id) {
-    case 'tower': presetTower(sim, 640, 3); return 'Tower built — X-braced and ready to load!';
-    case 'bridge': presetBridge(sim, 470, 810, 620); return 'Truss bridge built across the gap!';
-    case 'catapult': presetCatapult(sim, 300, gy(300)); return 'Catapult built — drop a weight on the arm!';
-    case 'rocket': buildRocket(sim, 640, gy(640) - 60); return 'Rocket built — hold W to fire the thrusters!';
-    case 'domino': presetDomino(sim, 120, 14, 34, gy(200)); return 'Domino run built — tip the first one!';
-    case 'skybridge': presetSkyBridge(sim, 220, 1060, 210); return 'Sky bridge strung — mind the sway!';
-    default: return null;
+    case 'tower': presetTower(w, 640, 3); return 'Tower dropped — reinforce it!';
+    case 'bridge': presetBridge(w, 470, 810, 620); return 'Bridge dropped — drive across!';
+    case 'catapult': presetCatapult(w, 300); return 'Catapult ready — fling it!';
+    case 'rocket': buildRocket(w, 640, 500); return 'Rocket on the pad — throttle up!';
+    case 'domino': presetDomino(w, grid); return 'Domino run set — tip the first one!';
+    case 'skybridge': presetSkyBridge(w); return 'Sky bridge spans the frame!';
+    case 'skydock': presetSkyDock(w); buildHovercraft(w, 640, 600); return 'Sky dock rigged — land the hovercraft!';
+    case 'crane': presetCrane(w, 640); return 'Crane up — swing the wrecker!';
+    default: return '';
   }
-}
-
-// One-click vehicles for the toolbar's vehicle buttons.
-export function buildPresetVehicle(sim, id, x, y) {
-  if (id === 'cart') return buildMotorCart(sim, x, y);
-  if (id === 'rover') return buildRover(sim, x, y);
-  if (id === 'rocket') return buildRocket(sim, x, y);
-  return null;
 }
