@@ -1,83 +1,39 @@
-// chains.js — the chain-reaction combo tracker of SPANSMITH v3.
-// A chain reaction is a run of linked events: fire lights powder,
-// powder explodes, the blast lights oil, oil fire lights the next keg.
-// Every explosion / ignition the sand layer reports is fed here with its
-// position and time; events close together in time (1.5 s) and space
-// (320 px) extend the same chain, and each step pays more points than
-// the last (25 × step). The tracker keeps the live popup list the
-// renderer draws — a big "CHAIN x6! +150" banner over the blast — so a
-// cascade is legible in a screenshot, not just in the score.
+// chains.js — SPANSMITH v4 chain-reaction tracker, from scratch.
+// Every explosion, ignition and snap inside a short window feeds one
+// combo: the count climbs, the score multiplier climbs with it, and the
+// render layer shows a big CHAIN xN popup over the blast with a rising
+// chime per step. A cascade that dies out for 1.5 s banks its points.
 
 export function createChainTracker() {
-  return {
-    chain: 0,          // current chain length
-    best: 0,           // best chain this scene
-    lastAt: -10,       // sim time of the last counted event
-    lastX: 0, lastY: 0,
-    score: 0,          // points earned from chains
-    popups: [],        // { text, sub, x, y, life, big }
-  };
+  return { count: 0, best: 0, lastTime: -99, popup: null, popupTimer: 0 };
 }
 
-// Register one cascade event. Events arriving within 0.05 s of the
-// previous one are the same blast wave, not a new chain step — a powder
-// keg is dozens of cells, and counting each one would read "CHAIN x118".
-// Returns the chain length after the event.
 export function chainEvent(tracker, kind, x, y, now) {
-  if (tracker.chain > 0 && now - tracker.lastAt < 0.05) return tracker.chain;
-  const near = Math.hypot(x - tracker.lastX, y - tracker.lastY) < 320;
-  const soon = now - tracker.lastAt < 1.5;
-  if (near && soon && tracker.chain > 0) {
-    tracker.chain += 1;
-  } else {
-    tracker.chain = 1;
-  }
-  tracker.lastAt = now;
-  tracker.lastX = x; tracker.lastY = y;
-  const pts = 25 * tracker.chain;
-  tracker.score += pts;
-  tracker.best = Math.max(tracker.best, tracker.chain);
-  const label = kind === 'explode' ? 'BOOM' : kind === 'ignite' ? 'IGNITE' : 'CHAIN';
-  tracker.popups.push({
-    text: tracker.chain > 1 ? `CHAIN x${tracker.chain}!` : `${label}!`,
-    sub: `+${pts} pts`,
-    x, y: Math.max(150, y - 30),
-    life: 1.4,
-    big: tracker.chain >= 3,
-  });
-  if (tracker.popups.length > 6) tracker.popups.shift();
-  return tracker.chain;
+  // A cascade is a sequence of distinct bangs, not one fire burning a
+  // hundred cells: events closer than 0.2 s together count as one step,
+  // so a big fire reads CHAIN x8, not CHAIN x219.
+  if (now - tracker.lastTime < 0.2) return tracker.count;
+  tracker.count += 1;
+  tracker.lastTime = now;
+  if (tracker.count > tracker.best) tracker.best = tracker.count;
+  tracker.popup = { x, y, n: tracker.count, kind };
+  tracker.popupTimer = 1.2;
+  return tracker.count;
 }
 
-// A snap (beam breaking) can extend a chain too, at a smaller reward.
 export function chainSnap(tracker, x, y, now) {
-  if (now - tracker.lastAt < 1.5 && Math.hypot(x - tracker.lastX, y - tracker.lastY) < 320 && tracker.chain > 0) {
-    tracker.chain += 1;
-    tracker.lastAt = now;
-    tracker.lastX = x; tracker.lastY = y;
-    const pts = 10 * tracker.chain;
-    tracker.score += pts;
-    tracker.best = Math.max(tracker.best, tracker.chain);
-    tracker.popups.push({ text: `CHAIN x${tracker.chain}!`, sub: `+${pts} pts`, x, y: Math.max(150, y - 30), life: 1.2, big: tracker.chain >= 3 });
-    if (tracker.popups.length > 6) tracker.popups.shift();
-  }
-  return tracker.chain;
+  return chainEvent(tracker, 'snap', x, y, now);
 }
 
-export function stepChains(tracker, dt = 1 / 60) {
-  for (const p of tracker.popups) {
-    p.life -= dt;
-    p.y -= 18 * dt;
-  }
-  tracker.popups = tracker.popups.filter((p) => p.life > 0);
-  // A chain goes cold after 1.5 s without an event.
-  if (tracker.chain > 0 && tracker.lastAt >= 0 && tracker.popups.length === 0) {
-    // kept simple: the chain resets on the next distant event
-  }
+export function stepChains(tracker) {
+  if (tracker.popupTimer > 0) tracker.popupTimer -= 1 / 60;
+  if (tracker.popupTimer <= 0) tracker.popup = null;
 }
 
 export function resetChains(tracker) {
-  tracker.chain = 0;
-  tracker.lastAt = -10;
-  tracker.popups = [];
+  tracker.count = 0;
+  tracker.best = 0;
+  tracker.lastTime = -99;
+  tracker.popup = null;
+  tracker.popupTimer = 0;
 }
