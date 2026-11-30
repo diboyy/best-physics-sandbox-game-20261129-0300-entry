@@ -1,143 +1,99 @@
-// vehicles.js — motorized vehicles for SPANSMITH v3.
-// v2's cart was passive: it rolled only because the loop shoved its
-// wheels. v3 vehicles drive THEMSELVES. A motor wheel spins when it
-// touches ground or a deck (the drive pushes its previous position
-// backwards, so verlet moves it forwards) and a thruster pushes its
-// whole vehicle in the direction it points, with a flame trail. The
-// player steers with W/S (throttle forward/back) or A/D for thrust
-// direction; trials auto-drive. A vehicle is { wheels, body, thrusters,
-// kind, throttle } and the goal flag is a dot the trial watches.
+// vehicles.js — SPANSMITH v4 vehicles, from scratch.
+// Three drivable machines, all built from the same verlet points:
+// the Motor Cart (two motor wheels + a chassis, throttle drives it),
+// the Hovercraft (NEW in v4: lift pads hover it over gaps, a rear fan
+// pushes it, wind shoves it around — it floats, it never falls in),
+// and the Rocket (thruster points lift it, with a flame trail).
+// driveVehicle spins motor wheels, fires thrusters and lifts hover pads.
 
-import { makeDot, makeLink, addDot, addLink, barContact, puffFlame } from './engine.js';
+import { makePoint, makeStrut, addPoint, addStrut, puffFlame, strutContact } from './engine.js';
+import { spawnWheel, spawnFlag } from './parts.js';
 
-export const STEEL = '#7e93a8';
-export const BODY_RED = '#c94f4f';
-export const BODY_TEAL = '#2e8a7a';
+export { spawnFlag };
 
-// A motor wheel: like a wheel, but flagged motor so driveVehicle spins it.
-export function spawnMotorWheel(sim, x, y) {
-  return addDot(sim, makeDot(x, y, { r: 13, mass: 1.6, kind: 'wheel', motor: true, color: '#232a35' }));
-}
-
-// A thruster dot: bolted to a vehicle body, pushes the vehicle along its
-// aim direction while the throttle is on. Aim is a unit vector stored on
-// the dot (aimX, aimY); default aims up.
-export function spawnThruster(sim, x, y, aimX = 0, aimY = -1) {
-  const t = addDot(sim, makeDot(x, y, { r: 8, mass: 0.6, kind: 'thruster', thrust: 1, color: '#ff7a2d' }));
-  t.aimX = aimX; t.aimY = aimY;
-  return t;
-}
-
-// The motor cart: two motor wheels + a steel chassis triangle + a driver
-// cab. Throttle drives it right (positive) or left (negative).
-export function buildMotorCart(sim, x, y) {
-  const w1 = spawnMotorWheel(sim, x, y);
-  const w2 = spawnMotorWheel(sim, x + 44, y);
-  const body = addDot(sim, makeDot(x + 22, y - 18, { r: 9, mass: 1, kind: 'joint', color: BODY_RED }));
-  const cab = addDot(sim, makeDot(x + 22, y - 34, { r: 7, mass: 0.7, kind: 'joint', color: '#ffd23d' }));
-  const steel = (a, b) => addLink(sim, makeLink(a, b, { kind: 'beam', mat: 'steel', limit: 0.3, color: STEEL, width: 5 }));
-  steel(w1, w2); steel(w1, body); steel(w2, body); steel(body, cab);
-  return { kind: 'cart', wheels: [w1, w2], body, thrusters: [], throttle: 0, x0: x };
-}
-
-// The rocket: a teal chassis with two upward thrusters and a nose cone.
-// Hold throttle and it lifts off; steer with A/D to tilt the thrust.
-export function buildRocket(sim, x, y) {
-  // Heavy low end, light nose: the rocket hangs upright under gravity
-  // while the thrusters lift it (a bottom-heavy rocket is a stable
-  // pendulum; a top-heavy one tumbles end-over-end).
-  const nose = addDot(sim, makeDot(x, y - 52, { r: 8, mass: 0.4, kind: 'joint', color: BODY_TEAL }));
-  const b1 = addDot(sim, makeDot(x - 12, y - 20, { r: 8, mass: 1.5, kind: 'joint', color: BODY_TEAL }));
-  const b2 = addDot(sim, makeDot(x + 12, y - 20, { r: 8, mass: 1.5, kind: 'joint', color: BODY_TEAL }));
-  const t1 = spawnThruster(sim, x - 12, y + 2, 0, -1);
-  const t2 = spawnThruster(sim, x + 12, y + 2, 0, -1);
-  const link = (a, b, mat = 'steel') => addLink(sim, makeLink(a, b, {
-    kind: 'beam', mat, limit: 0.3, color: mat === 'steel' ? STEEL : '#b08954', width: 5,
-  }));
-  link(nose, b1); link(nose, b2); link(b1, b2); link(b1, t1); link(b2, t2); link(t1, t2);
-  // Triangulate the frame (nose to each thruster): without these
-  // diagonals the thrust bends the rocket sideways and it tumbles
-  // end-over-end instead of rising straight.
-  link(nose, t1); link(nose, t2);
-  return { kind: 'rocket', wheels: [], body: b1, body2: b2, nose, thrusters: [t1, t2], throttle: 0, x0: x };
-}
-
-// A rover: a long chassis on three motor wheels — the workhorse for the
-// Rover Run trial, built to climb the gap bridge without tipping.
-export function buildRover(sim, x, y) {
-  const w1 = spawnMotorWheel(sim, x, y);
-  const w2 = spawnMotorWheel(sim, x + 36, y);
-  const w3 = spawnMotorWheel(sim, x + 72, y);
-  const b1 = addDot(sim, makeDot(x + 10, y - 16, { r: 8, mass: 1, kind: 'joint', color: BODY_TEAL }));
-  const b2 = addDot(sim, makeDot(x + 62, y - 16, { r: 8, mass: 1, kind: 'joint', color: BODY_TEAL }));
-  const steel = (a, b) => addLink(sim, makeLink(a, b, { kind: 'beam', mat: 'steel', limit: 0.3, color: STEEL, width: 5 }));
-  steel(w1, w2); steel(w2, w3); steel(w1, b1); steel(w2, b1); steel(w2, b2); steel(w3, b2); steel(b1, b2);
-  return { kind: 'rover', wheels: [w1, w2, w3], body: b1, thrusters: [], throttle: 0, x0: x };
-}
-
-// Is this wheel resting on something it can push against?
-function wheelGrounded(sim, w) {
-  const gyDown = sim.gravity.gy >= 0;
-  if (gyDown) {
-    if (w.y + w.r >= sim.ground(w.x) - 2) return true;
-  } else {
-    if (w.y - w.r <= 100 + 2) return true; // ceiling in reverse gravity
+// Two motor wheels joined to a chassis bar. `throttle` -1..1.
+export function buildMotorCart(w, x, y) {
+  const w1 = spawnWheel(w, x, y, true);
+  const w2 = spawnWheel(w, x + 64, y, true);
+  const b1 = addPoint(w, makePoint(x + 8, y - 26, { kind: 'joint', r: 6, color: '#e8a33d' }));
+  const b2 = addPoint(w, makePoint(x + 56, y - 26, { kind: 'joint', r: 6, color: '#e8a33d' }));
+  for (const [a, b] of [[w1, b1], [w2, b2], [b1, b2], [w1, w2], [w1, b2], [w2, b1]]) {
+    addStrut(w, makeStrut(a, b, { kind: 'beam', mat: 'steel', limit: 0.12, color: '#9aa4ad', width: 5 }));
   }
-  return barContact(sim, w);
+  return { kind: 'cart', wheels: [w1, w2], body: b1, thrusters: [], liftPads: [] };
 }
 
-// Drive every vehicle one tick. `throttle` is -1..1 (set by the player or
-// the trial). Motor wheels spin only while grounded, so a cart in mid-air
-// cannot cheat across a gap. Thrusters fire whenever the throttle is on
-// and push the whole vehicle along their aim.
-export function driveVehicle(sim, vehicle, throttle) {
-  if (!vehicle) return;
-  vehicle.throttle = throttle;
-  const speed = 2.6;
-  const power = 4.0 * throttle;
-  for (const w of vehicle.wheels) {
-    if (throttle === 0) continue;
-    if (!wheelGrounded(sim, w)) continue;
-    // Verlet drive: move the previous position backwards and the dot
-    // rolls forwards. The sign flips in reverse gravity (ceiling driving).
-    const dir = sim.gravity.gy >= 0 ? 1 : -1;
-    w.px = w.x - speed * throttle * dir;
+// A bigger 4-wheel rover for long crossings.
+export function buildRover(w, x, y) {
+  const cart = buildMotorCart(w, x, y);
+  const w3 = spawnWheel(w, x + 96, y, true);
+  const b3 = addPoint(w, makePoint(x + 88, y - 26, { kind: 'joint', r: 6, color: '#e8a33d' }));
+  addStrut(w, makeStrut(cart.wheels[1], w3, { kind: 'beam', mat: 'steel', limit: 0.12, color: '#9aa4ad', width: 5 }));
+  addStrut(w, makeStrut(cart.body, b3, { kind: 'beam', mat: 'steel', limit: 0.12, color: '#9aa4ad', width: 5 }));
+  addStrut(w, makeStrut(w3, b3, { kind: 'beam', mat: 'steel', limit: 0.12, color: '#9aa4ad', width: 5 }));
+  cart.wheels.push(w3);
+  cart.kind = 'rover';
+  return cart;
+}
+
+// Hovercraft: a flat hull with two lift pads underneath. The pads push
+// the hull up whenever they are near a surface, so it skims over gaps
+// and water instead of falling in; the rear fan drives it forward.
+// Wind is its enemy: a strong gust can shove it off course.
+export function buildHovercraft(w, x, y) {
+  const hull1 = addPoint(w, makePoint(x, y, { kind: 'joint', r: 7, color: '#3d8fd8' }));
+  const hull2 = addPoint(w, makePoint(x + 72, y, { kind: 'joint', r: 7, color: '#3d8fd8' }));
+  const pad1 = addPoint(w, makePoint(x + 10, y + 16, { kind: 'wheel', r: 11, mass: 0.8, color: '#7ec8f0', lift: 1 }));
+  const pad2 = addPoint(w, makePoint(x + 62, y + 16, { kind: 'wheel', r: 11, mass: 0.8, color: '#7ec8f0', lift: 1 }));
+  const fan = addPoint(w, makePoint(x + 76, y - 10, { kind: 'fan', r: 9, mass: 0.6, color: '#ffd23d' }));
+  for (const [a, b] of [[hull1, hull2], [hull1, pad1], [hull2, pad2], [pad1, pad2], [hull2, fan], [hull1, fan]]) {
+    addStrut(w, makeStrut(a, b, { kind: 'beam', mat: 'steel', limit: 0.14, color: '#7ec8f0', width: 5 }));
   }
-  for (const t of vehicle.thrusters) {
-    if (throttle === 0) continue;
-    // Thrust: give the thruster dot an upward velocity kick. The links
-    // drag the rest of the vehicle along.
-    const ax = t.aimX ?? 0, ay = t.aimY ?? -1;
-    t.px = t.x - ax * power * 0.4;
-    t.py = t.y - ay * power;
-    // Flame trails behind the thrust direction — throttled, or the trail
-    // becomes a solid column that hides the rocket itself.
-    if (Math.random() < 0.45) {
-      puffFlame(sim, t.x - ax * 6, t.y - ay * 6, -ax, -ay, vehicle.kind === 'rocket');
+  return { kind: 'hover', wheels: [], body: hull1, thrusters: [fan], liftPads: [pad1, pad2], fan };
+}
+
+// A rocket: body bar + two thruster points at the base.
+export function buildRocket(w, x, y) {
+  const top = addPoint(w, makePoint(x, y - 34, { kind: 'joint', r: 7, color: '#e05252' }));
+  const mid = addPoint(w, makePoint(x, y, { kind: 'joint', r: 7, color: '#e05252' }));
+  const t1 = addPoint(w, makePoint(x - 10, y + 12, { kind: 'thruster', r: 8, mass: 0.9, color: '#ff7a2d', thrust: 1 }));
+  const t2 = addPoint(w, makePoint(x + 10, y + 12, { kind: 'thruster', r: 8, mass: 0.9, color: '#ff7a2d', thrust: 1 }));
+  for (const [a, b] of [[top, mid], [mid, t1], [mid, t2], [t1, t2], [top, t1], [top, t2]]) {
+    addStrut(w, makeStrut(a, b, { kind: 'beam', mat: 'steel', limit: 0.16, color: '#e05252', width: 5 }));
+  }
+  return { kind: 'rocket', wheels: [], body: mid, thrusters: [t1, t2], liftPads: [] };
+}
+
+// Drive any vehicle. Motor wheels roll along whatever they touch;
+// thrusters push up; hover pads lift the hull off the ground.
+export function driveVehicle(w, vehicle, throttle) {
+  if (!vehicle || throttle === 0) return;
+  const dir = throttle > 0 ? 1 : -1;
+  for (const wheel of vehicle.wheels || []) {
+    if (!wheel.motor) continue;
+    const touching = strutContact(w, wheel) || wheel.y + wheel.r >= w.ground(wheel.x) - 2;
+    if (!touching) continue;
+    // Roll: push the wheel's previous position back so verlet moves it on.
+    wheel.px -= dir * 2.4;
+    wheel.py -= 0.4;
+  }
+  for (const t of vehicle.thrusters || []) {
+    // Thrusters fire upward (against gravity) and push forward a little.
+    const up = w.gravity.gy >= 0 ? -1 : 1;
+    t.py -= up * 3.2 * Math.abs(throttle);
+    t.px -= dir * 1.2 * Math.abs(throttle);
+    puffFlame(w, t.x, t.y - up * 10, -dir * 0.4, -up, true);
+  }
+  for (const pad of vehicle.liftPads || []) {
+    // Lift: hover a fixed height above the ground or a deck.
+    const floorY = w.ground(pad.x);
+    const gap = floorY - (pad.y + pad.r);
+    if (gap > 0 && gap < 46) {
+      const lift = (1 - gap / 46) * 3.4;
+      pad.py += lift * (w.gravity.gy >= 0 ? 1 : -1);
+      if (Math.random() < 0.3) puffFlame(w, pad.x, pad.y + 8, 0, 1, false);
     }
+    // The fan pushes the whole craft forward.
+    pad.px -= dir * 1.6;
   }
-  // Rockets lift as one rigid body: the same upward kick on the nose and
-  // BOTH chassis dots, so thrust cannot torque the rocket sideways (a
-  // kick applied to one side only — or to the thrusters alone — lets the
-  // sequential solver roll it).
-  if (vehicle.kind === 'rocket' && throttle !== 0) {
-    for (const d of [vehicle.body, vehicle.body2, vehicle.nose]) {
-      if (!d) continue;
-      d.py = d.y + power;
-    }
-  }
-}
-
-// A goal flag: a tall pole with a waving flag, placed by the trial. The
-// trial wins when the vehicle's body passes the flag's x.
-export function spawnFlag(sim, x, y) {
-  const base = addDot(sim, makeDot(x, sim.ground(x), { pinned: true, r: 5, kind: 'anchor', color: '#e8a33d' }));
-  const top = addDot(sim, makeDot(x, y, { r: 5, mass: 0.5, kind: 'flag', color: '#2ed573' }));
-  addLink(sim, makeLink(base, top, { kind: 'beam', mat: 'steel', limit: 1, color: '#8a8a8a', width: 3 }));
-  return { base, top, x };
-}
-
-export function vehicleReachedFlag(vehicle, flag) {
-  if (!vehicle || !flag) return false;
-  return vehicle.body.x >= flag.x - 6;
 }
