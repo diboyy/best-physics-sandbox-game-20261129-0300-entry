@@ -1,4 +1,4 @@
-// SPANSMITH v3 — Gravity, Motors & Chain Reactions.
+// SPANSMITH v4 — Stress, Wind, Slow-Mo, Medals & the Hovercraft.
 // A best-physics-sandbox-game-20261129-0300 entry (Node 22, stdlib only).
 // The game is this directory's game/ folder: plain static files a desktop
 // browser loads offline (game/index.html and its ES modules, no library,
@@ -6,8 +6,8 @@
 // screenshots/ from beside this file to /output and writes
 // /output/dossier.json, the summary the judge reads, using the vendored
 // make.fun library. Screenshots are real renders of the game's own code,
-// staged with ?shot=cover / ?shot=collapse / ?shot=chain, which build a
-// dense scene and step the physics before capture.
+// staged with ?shot=cover / ?shot=collapse / ?shot=chain / ?shot=stress,
+// which build a dense scene and step the physics before capture.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -88,12 +88,16 @@ try {
 }
 
 const dossierBytes = lstatSync(join(out, 'dossier.json')).size;
+const DOSSIER_MAX_BYTES = 1572864; // 1.5 MiB cap — fail loudly instead of handing in an oversize dossier.
+if (dossierBytes > DOSSIER_MAX_BYTES) {
+  fail(`dossier.json is ${dossierBytes} bytes, over the ${DOSSIER_MAX_BYTES} byte (1.5 MiB) cap`);
+}
 const shots = readdirSync(join(out, 'screenshots'), { withFileTypes: true })
   .filter((e) => e.isFile() && !e.name.startsWith('.'))
   .map((e) => e.name)
   .sort();
 const shotBytes = shots.reduce((sum, name) => sum + lstatSync(join(out, 'screenshots', name)).size, 0);
 console.log(
-  `SPANSMITH v3: dossier.json ${dossierBytes.toLocaleString('en-US')} bytes; ` +
+  `SPANSMITH v4: dossier.json ${dossierBytes.toLocaleString('en-US')} bytes; ` +
   `${shots.length} screenshot(s) (${shotBytes.toLocaleString('en-US')} bytes): ${shots.join(', ')}`,
 );
